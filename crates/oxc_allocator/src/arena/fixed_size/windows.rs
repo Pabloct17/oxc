@@ -312,6 +312,15 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         Some(arena)
     }
 
+    /// Check if the system can allocate the memory for a fixed-size [`Arena`].
+    ///
+    /// Always returns `true` on Windows. [`Arena::new_fixed_size`] only reserves address space up front,
+    /// and commits memory lazily, so it does not depend on the amount of memory available.
+    #[inline]
+    pub fn can_allocate_fixed_size() -> bool {
+        true
+    }
+
     /// Attempt to grow the [`Arena`]'s current chunk in place to accommodate an allocation of `layout`.
     ///
     /// Commits more pages within the existing reservation, using a doubling strategy.

@@ -176,23 +176,30 @@ impl FromNapiValue for RawTransferBuffer {
     }
 }
 
-/// Check if raw transfer is supported in this JS runtime.
+/// Check if raw transfer is supported in this JS runtime, and on this system.
 ///
-/// This module is only compiled on 64-bit little-endian platforms, so this function only checks
-/// requirements of the JS runtime. [`crate::raw_transfer_supported`] checks the platform.
+/// This module is only compiled on 64-bit little-endian platforms, so this function does not check
+/// the platform's architecture. [`crate::raw_transfer_supported`] checks that.
 ///
-/// Checks that the JS runtime supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
+/// Checks:
+///
+/// - The JS runtime supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
+/// - The system can allocate the memory for a buffer (see [`Allocator::can_allocate_fixed_size`]).
+///   This only shows that the memory for 1 buffer can be allocated. Allocating more buffers may still fail
+///   (e.g. `parseAsync` allocates a buffer for each file it parses concurrently).
 ///
 /// The checks are only performed once per process, and the result is cached.
-/// What's checked depends on how the JS runtime was built, so the result is the same for all
-/// JS environments (e.g. worker threads) in the process.
+/// What's checked depends on how the JS runtime was built, and how the system is configured,
+/// so the result is the same for all JS environments (e.g. worker threads) in the process.
 pub fn raw_transfer_supported(env: Env) -> bool {
     /// Result of the checks. Set on first call.
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
 
     // If multiple threads call this function at the same time, only one performs the checks,
     // and the others wait for it to complete
-    *SUPPORTED.get_or_init(|| external_array_buffers_supported(env))
+    *SUPPORTED.get_or_init(|| {
+        external_array_buffers_supported(env) && Allocator::can_allocate_fixed_size()
+    })
 }
 
 /// Check if the JS runtime supports external `ArrayBuffer`s.

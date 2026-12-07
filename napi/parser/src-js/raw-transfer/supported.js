@@ -13,10 +13,12 @@ let rawTransferIsSupported = null;
  * Buffers are now created on Rust side, so they may no longer be a problem, but they have not been re-tested.
  * Support on Deno v1 is unknown and it's EOL, so treating Deno before v2.0.0 as unsupported.
  *
- * Raw transfer also requires the JS runtime to support external `ArrayBuffer`s (e.g. Electron does not).
+ * Raw transfer also requires the JS runtime to support external `ArrayBuffer`s (e.g. Electron does not),
+ * and the system to be able to allocate the memory for a raw transfer buffer (Linux systems which
+ * do not overcommit memory may not be able to).
  *
- * No easy way to determining pointer width (64 bit or 32 bit) in JS, or whether the JS runtime supports
- * external `ArrayBuffer`s, so call a function on Rust side to find out.
+ * No easy way to determine pointer width in JS, or if system/runtime requirements are met,
+ * so call a function on Rust side to find out.
  *
  * @returns {boolean} - `true` if raw transfer is supported on this platform
  */

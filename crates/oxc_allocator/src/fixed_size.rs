@@ -1,6 +1,7 @@
 //! Fixed-size allocators.
 //!
 //! - [`Allocator::new_fixed_size`]
+//! - [`Allocator::can_allocate_fixed_size`]
 //! - [`Allocator::from_fixed_size_block`]
 //! - [`Allocator::fixed_size_block_ptr`]
 //! - [`Allocator::set_cursor_ptr`]
@@ -47,6 +48,25 @@ impl Allocator {
     pub fn new_fixed_size(id: u32) -> Option<Self> {
         let arena = Arena::new_fixed_size(id)?;
         Some(Self::from_arena(arena))
+    }
+
+    /// Check if the system can allocate the memory for a fixed-size [`Allocator`].
+    ///
+    /// On Linux (and other Unix-like systems, apart from MacOS), makes the same allocation as
+    /// [`Allocator::new_fixed_size`] does, and frees it again immediately. The allocation can fail
+    /// if the system does not overcommit memory (e.g. `vm.overcommit_memory` is set to 2,
+    /// or virtual memory is limited with `ulimit -v`).
+    ///
+    /// Always returns `true` on Windows and MacOS, without allocating. On Windows, memory for fixed-size
+    /// allocators is only reserved up front, and committed lazily. MacOS does not limit allocations
+    /// by the amount of memory available.
+    ///
+    /// This only shows that the memory for 1 fixed-size [`Allocator`] can be allocated.
+    /// Allocating more may still fail.
+    #[inline] // Because it just delegates. On Windows and MacOS, it's `true`.
+    pub fn can_allocate_fixed_size() -> bool {
+        // Value of `MIN_ALIGN` doesn't matter here
+        Arena::<1>::can_allocate_fixed_size()
     }
 
     /// Construct an [`Allocator`] which uses an existing fixed-size block, without altering the block.

@@ -87,6 +87,32 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         Some(arena)
     }
 
+    /// Check if the system can allocate the memory for a fixed-size [`Arena`].
+    ///
+    /// Makes the same allocation as [`Arena::new_fixed_size`] does, and frees it again immediately.
+    ///
+    /// On Linux, the allocation can fail if the system does not overcommit memory
+    /// (e.g. `vm.overcommit_memory` is set to 2, or virtual memory is limited with `ulimit -v`).
+    ///
+    /// On MacOS, always returns `true` without allocating,
+    /// because MacOS does not limit allocations by the amount of memory available.
+    #[inline]
+    pub fn can_allocate_fixed_size() -> bool {
+        if cfg!(target_os = "macos") {
+            return true;
+        }
+
+        // SAFETY: `ALLOC_LAYOUT` does not have zero size
+        let alloc_ptr = unsafe { System.alloc(ALLOC_LAYOUT) };
+        if alloc_ptr.is_null() {
+            return false;
+        }
+
+        // SAFETY: `alloc_ptr` was just allocated via `System` allocator, with `ALLOC_LAYOUT`
+        unsafe { System.dealloc(alloc_ptr, ALLOC_LAYOUT) };
+        true
+    }
+
     /// Attempt to grow the [`Arena`]'s current chunk in place to accommodate an allocation of `Layout`.
     ///
     /// If the chunk can be grown in place to accommodate the request:
