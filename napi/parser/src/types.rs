@@ -33,7 +33,7 @@ pub struct ParserOptions {
 
     /// Controls whether parser should return tokens.
     ///
-    /// This option is not stable yet, and only available with experimental raw transfer.
+    /// This option is not stable yet, and only available with raw transfer.
     ///
     /// @default false
     #[napi(skip_typescript, js_name = "experimentalTokens")]
@@ -54,6 +54,19 @@ pub struct ParserOptions {
     ///
     /// @default false
     pub show_semantic_errors: Option<bool>,
+
+    /// Transfer the AST from Rust to JS via raw transfer, instead of via JSON.
+    ///
+    /// Raw transfer is much faster.
+    ///
+    /// A few platforms lack support. Use `rawTransferSupported()` to check if it's supported
+    /// on current machine before enabling this option.
+    ///
+    /// @default false
+    //
+    // This option is handled entirely on JS side, so this field is not used on Rust side.
+    // It's only here so that the option is included in the type def for `ParserOptions`.
+    pub raw_transfer: Option<bool>,
 }
 
 #[napi]
