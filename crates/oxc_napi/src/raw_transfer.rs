@@ -30,8 +30,7 @@ use napi::{
     bindgen_prelude::{FromNapiValue, ToNapiValue},
     check_status,
     sys::{
-        Status, TypedarrayType, napi_create_external_arraybuffer, napi_create_typedarray, napi_env,
-        napi_get_arraybuffer_info, napi_value,
+        Status, napi_create_external_arraybuffer, napi_env, napi_get_arraybuffer_info, napi_value,
     },
 };
 
@@ -83,9 +82,10 @@ const _: () = {
 ///
 /// NAPI-RS converts the arguments of a `ThreadsafeFunction` call to JS values on the JS thread, when the call runs.
 /// Creating a JS value requires a `napi_env`, which is only available then.
-/// So [`RawTransferBuffer`] holds only a pointer to the block until then, and [`to_napi_value`] creates a `Uint8Array`.
+/// So [`RawTransferBuffer`] holds only a pointer to the block until then, and [`to_napi_value`]
+/// creates an `ArrayBuffer`.
 ///
-/// The `Uint8Array` covers the first [`BUFFER_SIZE`] bytes of the block - the allocatable region,
+/// The `ArrayBuffer` covers the first [`BUFFER_SIZE`] bytes of the block - the allocatable region,
 /// and [`RawTransferMetadata`]. It does not include the `ChunkFooter` at the end of the block,
 /// so JS cannot overwrite it.
 ///
@@ -138,10 +138,11 @@ const _: () = {
 /// - It's cheaper to receive than NAPI-RS's `Uint8Array`, which creates a reference to the JS object,
 ///   and deletes it again when it's dropped. `RawTransferBuffer` makes a single N-API call,
 ///   and acquiring and releasing its ownership of the block are a single atomic operation each.
-/// - When sending a buffer to JS, if the JS runtime does not support external `ArrayBuffer`s,
-///   NAPI-RS's `Uint8Array::with_external_data` falls back to copying the data into a new `ArrayBuffer`.
-///   That would copy 2 GiB of memory, and on Windows it would read memory which is not committed,
-///   which crashes. [`to_napi_value`] returns an error instead.
+/// - When sending a buffer to JS, NAPI-RS's `ArrayBuffer` requires a `napi_env` to create it.
+///   NAPI-RS's `Uint8Array::with_external_data` does not, but if the JS runtime does not support external
+///   `ArrayBuffer`s, it falls back to copying the data into a new `ArrayBuffer`. That would copy 2 GiB
+///   of memory, and on Windows it would read memory which is not committed, which crashes.
+///   [`to_napi_value`] returns an error instead.
 ///
 /// [`from_napi_value`]: Self::from_napi_value
 /// [`to_napi_value`]: Self::to_napi_value
@@ -281,7 +282,7 @@ impl FromNapiValue for RawTransferBuffer {
 }
 
 impl ToNapiValue for RawTransferBuffer {
-    /// Create a `Uint8Array` covering the first [`BUFFER_SIZE`] bytes of the block,
+    /// Create an `ArrayBuffer` covering the first [`BUFFER_SIZE`] bytes of the block,
     /// and transfer [`RawTransferBuffer`]'s ownership of the block to it.
     ///
     /// For sending a buffer created with [`RawTransferBuffer::acquire`] to JS.
@@ -290,7 +291,7 @@ impl ToNapiValue for RawTransferBuffer {
     ///
     /// # Errors
     ///
-    /// Returns [`napi::Error`] if creating the `Uint8Array` fails, or the JS runtime does not support
+    /// Returns [`napi::Error`] if creating the `ArrayBuffer` fails, or the JS runtime does not support
     /// external `ArrayBuffer`s.
     ///
     /// # SAFETY
@@ -306,25 +307,7 @@ impl ToNapiValue for RawTransferBuffer {
         // The buffer is the block of an `Allocator` created with `Allocator::new_fixed_size`
         // (see "Invariants" above), and `val` holds one of the block's ownerships.
         // That ownership is transferred to `create_external_array_buffer`. `BUFFER_SIZE < BLOCK_SIZE`.
-        let array_buffer = unsafe { create_external_array_buffer(env, val.ptr, BUFFER_SIZE) }?;
-
-        let mut uint8_array = ptr::null_mut();
-        // SAFETY: Caller guarantees `env` is a valid `napi_env`, and this function is called on its thread.
-        // `array_buffer` is a valid `napi_value` belonging to `env`, and is `BUFFER_SIZE` bytes long.
-        let status = unsafe {
-            napi_create_typedarray(
-                env,
-                TypedarrayType::uint8_array,
-                BUFFER_SIZE,
-                array_buffer,
-                0,
-                &raw mut uint8_array,
-            )
-        };
-        // If this fails, the `ArrayBuffer` still owns the block, and releases it when it's garbage collected
-        check_status!(status, "Failed to create `Uint8Array` for raw transfer buffer")?;
-
-        Ok(uint8_array)
+        unsafe { create_external_array_buffer(env, val.ptr, BUFFER_SIZE) }
     }
 }
 
