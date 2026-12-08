@@ -5,12 +5,29 @@ use std::{
 
 use napi::{
     Env, Status,
-    bindgen_prelude::{FnArgs, Promise, Uint8Array},
+    bindgen_prelude::{FnArgs, Promise},
     threadsafe_function::ThreadsafeFunction,
 };
 use napi_derive::napi;
 
 use crate::{init::init_tracing, lint::CliRunner, result::CliRunResult};
+
+// Type of buffer passed to `lintFile` JS callback.
+//
+// `RawTransferBuffer` is passed to JS as a `Uint8Array`. Import it as `Uint8Array`, so NAPI-RS's
+// TypeScript typedef generator, which uses the name of the type in `JsLintFileCb`,
+// gives the argument the `Uint8Array` type.
+//
+// JS plugins are only supported on 64-bit little-endian platforms, and `RawTransferBuffer` only exists
+// on those platforms. On other platforms, `lintFile` is never called, so use NAPI-RS's `Uint8Array`.
+cfg_select! {
+    all(target_pointer_width = "64", target_endian = "little") => {
+        use oxc_napi::raw_transfer::RawTransferBuffer as Uint8Array;
+    }
+    _ => {
+        use napi::bindgen_prelude::Uint8Array;
+    }
+}
 
 /// JS callback to load a JS plugin.
 #[napi]
